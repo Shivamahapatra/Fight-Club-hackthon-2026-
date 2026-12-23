@@ -203,6 +203,141 @@ def open_delete_patient():
     add_button(win, "Delete", submit, 1)
 
 
+def open_book_appointment():
+    fields = [
+        ("patient", "Patient ID", None, "e.g. PAT001"),
+        ("doctor", "Doctor name", None, ""),
+        ("category", "Category", logic.CATEGORIES, ""),
+        ("date", "Date", None, "DD-MM-YYYY"),
+        ("time", "Time", None, "HH:MM, 24 hour"),
+        ("notes", "Notes", None, "optional"),
+    ]
+    win, f = make_form("Book Appointment", fields)
+
+    def submit():
+        try:
+            a = logic.book_appointment(patients, appointments, f["patient"].get(), f["doctor"].get(),
+                                       f["category"].get(), f["date"].get(), f["time"].get(),
+                                       f["notes"].get())
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Appointment booked. ID: " + a.id, parent=win)
+        win.destroy()
+        refresh_view()
+
+    add_button(win, "Book", submit, len(fields))
+
+
+APT_COLS = ("ID", "Patient", "Doctor", "Category", "Date", "Time", "Status", "Notes")
+APT_WIDTHS = (70, 75, 120, 120, 90, 60, 80, 220)
+
+
+def apt_row(a):
+    return (a.id, a.patient_id, a.doctor_name, a.category, a.date, a.time, a.status, a.notes)
+
+
+def show_daily():
+    start_view(show_daily, "Daily Appointments")
+    bar = ttk.Frame(content)
+    bar.pack(fill="x", padx=10, pady=5)
+    ttk.Label(bar, text="Date").pack(side="left")
+    date = ttk.Entry(bar, width=15)
+    date.pack(side="left", padx=5)
+    ttk.Label(bar, text="DD-MM-YYYY", foreground="#666666").pack(side="left")
+    table = make_table(APT_COLS, APT_WIDTHS)
+
+    def run_show(event=None):
+        try:
+            rows = [apt_row(a) for a in logic.appointments_on_date(appointments, date.get())]
+        except logic.HospitalError as e:
+            messagebox.showerror("Error", str(e))
+            return
+        rows.sort(key=lambda r: r[5])
+        fill_table(table, rows)
+        if not rows:
+            messagebox.showinfo("Daily", "No appointments on that date.")
+
+    ttk.Button(bar, text="Show", command=run_show).pack(side="left", padx=5)
+    date.bind("<Return>", run_show)
+
+
+def open_edit_appointment(apt):
+    fields = [
+        ("doctor", "Doctor name", None, ""),
+        ("category", "Category", logic.CATEGORIES, ""),
+        ("date", "Date", None, "DD-MM-YYYY"),
+        ("time", "Time", None, "HH:MM, 24 hour"),
+        ("notes", "Notes", None, ""),
+    ]
+    win, f = make_form("Update Appointment " + apt.id, fields)
+    f["doctor"].insert(0, apt.doctor_name)
+    f["category"].set(apt.category)
+    f["date"].insert(0, apt.date)
+    f["time"].insert(0, apt.time)
+    f["notes"].insert(0, apt.notes)
+
+    def submit():
+        try:
+            logic.update_appointment(appointments, apt.id, f["doctor"].get(), f["category"].get(),
+                                     f["date"].get(), f["time"].get(), f["notes"].get())
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Appointment updated. ID: " + apt.id, parent=win)
+        win.destroy()
+        refresh_view()
+
+    add_button(win, "Update", submit, len(fields))
+
+
+def selected_appointment(table):
+    selected = table.selection()
+    if not selected:
+        messagebox.showinfo("Select", "Select an appointment first.")
+        return None
+    apt_id = str(table.item(selected[0])["values"][0])
+    try:
+        return logic.find_appointment(appointments, apt_id)
+    except logic.HospitalError as e:
+        messagebox.showerror("Error", str(e))
+        return None
+
+
+def show_edit_appointments():
+    start_view(show_edit_appointments, "Update or Cancel Appointment")
+    table = make_table(APT_COLS, APT_WIDTHS)
+    fill_table(table, [apt_row(a) for a in appointments])
+
+    def update_selected():
+        apt = selected_appointment(table)
+        if apt is None:
+            return
+        if apt.status != "Scheduled":
+            messagebox.showerror("Error", "Only a Scheduled appointment can be updated.")
+            return
+        open_edit_appointment(apt)
+
+    def cancel_selected():
+        apt = selected_appointment(table)
+        if apt is None:
+            return
+        if not messagebox.askyesno("Cancel", "Cancel appointment " + apt.id + "?"):
+            return
+        try:
+            logic.cancel_appointment(appointments, apt.id)
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e))
+            return
+        messagebox.showinfo("Done", "Appointment cancelled. ID: " + apt.id)
+        show_edit_appointments()
+
+    bar = ttk.Frame(content)
+    bar.pack(anchor="e", padx=10, pady=(0, 10))
+    ttk.Button(bar, text="Update Selected", command=update_selected).pack(side="left", padx=5)
+    ttk.Button(bar, text="Cancel Selected", command=cancel_selected).pack(side="left")
+
+
 menu = ttk.Frame(root, padding=10)
 menu.pack(side="left", fill="y")
 content.pack(side="right", fill="both", expand=True)
@@ -213,9 +348,9 @@ handlers = {
     "Search Patients": show_search_patients,
     "Update Patient": open_update_patient,
     "Delete Patient": open_delete_patient,
-    "Book Appointment": lambda: None,
-    "Daily Appointments": lambda: None,
-    "Update or Cancel Appointment": lambda: None,
+    "Book Appointment": open_book_appointment,
+    "Daily Appointments": show_daily,
+    "Update or Cancel Appointment": show_edit_appointments,
     "Complete Appointment": lambda: None,
     "Patient History": lambda: None,
     "Doctor Counts": lambda: None,
