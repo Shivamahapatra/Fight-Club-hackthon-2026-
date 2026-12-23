@@ -127,6 +127,82 @@ def show_patients():
     fill_table(table, [patient_row(p) for p in patients])
 
 
+def show_search_patients():
+    start_view(show_search_patients, "Search Patients")
+    bar = ttk.Frame(content)
+    bar.pack(fill="x", padx=10, pady=5)
+    ttk.Label(bar, text="ID or name").pack(side="left")
+    query = ttk.Entry(bar, width=30)
+    query.pack(side="left", padx=5)
+    table = make_table(PATIENT_COLS, PATIENT_WIDTHS)
+    fill_table(table, [patient_row(p) for p in patients])
+
+    def run_search(event=None):
+        results = logic.search_patients(patients, query.get())
+        fill_table(table, [patient_row(p) for p in results])
+        if not results:
+            messagebox.showinfo("Search", "No patients found.")
+
+    ttk.Button(bar, text="Search", command=run_search).pack(side="left", padx=5)
+    query.bind("<Return>", run_search)
+
+
+def open_update_patient():
+    fields = [
+        ("id", "Patient ID", None, ""),
+        ("name", "Name", None, ""),
+        ("age", "Age", None, "0 to 120"),
+        ("gender", "Gender", logic.GENDERS, ""),
+        ("contact", "Contact", None, "10 digits"),
+        ("address", "Address", None, ""),
+    ]
+    win, f = make_form("Update Patient", fields)
+
+    def load():
+        try:
+            p = logic.find_patient(patients, f["id"].get())
+        except logic.HospitalError as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        for key, value in (("name", p.name), ("age", p.age), ("contact", p.contact), ("address", p.address)):
+            f[key].delete(0, "end")
+            f[key].insert(0, str(value))
+        f["gender"].set(p.gender)
+
+    def submit():
+        try:
+            p = logic.update_patient(patients, f["id"].get(), f["name"].get(), f["age"].get(),
+                                     f["gender"].get(), f["contact"].get(), f["address"].get())
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Patient updated. ID: " + p.id, parent=win)
+        win.destroy()
+        refresh_view()
+
+    ttk.Button(win, text="Load", command=load).grid(row=0, column=2, padx=(0, 10))
+    add_button(win, "Update", submit, len(fields))
+
+
+def open_delete_patient():
+    win, f = make_form("Delete Patient", [("id", "Patient ID", None, "")])
+
+    def submit():
+        pid = f["id"].get().strip()
+        if not messagebox.askyesno("Delete", "Delete patient " + pid + "?", parent=win):
+            return
+        try:
+            logic.delete_patient(patients, appointments, pid)
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Patient deleted. ID: " + pid, parent=win)
+        win.destroy()
+        refresh_view()
+
+    add_button(win, "Delete", submit, 1)
+
+
 menu = ttk.Frame(root, padding=10)
 menu.pack(side="left", fill="y")
 content.pack(side="right", fill="both", expand=True)
@@ -134,9 +210,9 @@ content.pack(side="right", fill="both", expand=True)
 handlers = {
     "Register Patient": open_register_patient,
     "View Patients": show_patients,
-    "Search Patients": lambda: None,
-    "Update Patient": lambda: None,
-    "Delete Patient": lambda: None,
+    "Search Patients": show_search_patients,
+    "Update Patient": open_update_patient,
+    "Delete Patient": open_delete_patient,
     "Book Appointment": lambda: None,
     "Daily Appointments": lambda: None,
     "Update or Cancel Appointment": lambda: None,
