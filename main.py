@@ -23,7 +23,7 @@ row_height = max(26, table_font.metrics("linespace") + 10)
 style.configure("Treeview", font=table_font, rowheight=row_height)
 style.configure("Treeview.Heading", font=table_font)
 
-patients, appointments, bills, warnings = logic.load_all()
+patients, appointments, bills, doctors, warnings = logic.load_all()
 for w in warnings:
     messagebox.showwarning("Warning", w)
 
@@ -133,6 +133,42 @@ def show_patients():
     fill_table(table, [patient_row(p) for p in patients])
 
 
+DOCTOR_COLS = ("ID", "Name", "Specialty", "Contact", "Room", "Days", "Hours")
+DOCTOR_WIDTHS = (70, 140, 125, 105, 80, 90, 110)
+
+
+def open_register_doctor():
+    fields = [
+        ("name", "Name", None, "e.g. Dr. Mehta"),
+        ("specialty", "Specialty", logic.CATEGORIES, ""),
+        ("contact", "Contact", None, "10 digits"),
+        ("room", "Room", None, "e.g. Room 3"),
+        ("days", "Days", None, "e.g. Mon-Fri"),
+        ("hours", "Hours", None, "09:00-13:00"),
+    ]
+    win, f = make_form("Register Doctor", fields)
+
+    def submit():
+        try:
+            d = logic.register_doctor(doctors, f["name"].get(), f["specialty"].get(),
+                                      f["contact"].get(), f["room"].get(),
+                                      f["days"].get(), f["hours"].get())
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Doctor registered. ID: " + d.id, parent=win)
+        win.destroy()
+        refresh_view()
+
+    add_button(win, "Register", submit, len(fields))
+
+
+def show_doctors():
+    start_view(show_doctors, "Registered Doctors")
+    table = make_table(DOCTOR_COLS, DOCTOR_WIDTHS)
+    fill_table(table, [(d.id, d.name, d.specialty, d.contact, d.room, d.days, d.hours) for d in doctors])
+
+
 def show_search_patients():
     start_view(show_search_patients, "Search Patients")
     bar = ttk.Frame(content)
@@ -209,22 +245,45 @@ def open_delete_patient():
     add_button(win, "Delete", submit, 1)
 
 
+def add_doctor_picker(win, f, row, choices, current_id="", current_name=""):
+    box = f["doctor"]
+    box.configure(width=70)
+    selected = choices[0]
+    for choice in choices:
+        if current_id and choice.startswith(current_id + " "):
+            selected = choice
+            break
+        if current_name and current_name.lower() in choice.lower():
+            selected = choice
+            break
+    box.set(selected)
+    info = ttk.Label(win, text=selected, foreground="#444444")
+    info.grid(row=row, column=1, columnspan=2, sticky="w", padx=10, pady=(0, 6))
+    box.bind("<<ComboboxSelected>>", lambda e: info.configure(text=box.get()))
+
+
 def open_book_appointment():
+    if not doctors:
+        messagebox.showinfo("No Doctors", "Register a doctor first.")
+        return
+    choices = logic.get_doctor_choices(doctors)
     fields = [
         ("patient", "Patient ID", None, "e.g. PAT001"),
-        ("doctor", "Doctor name", None, ""),
+        ("doctor", "Doctor", choices, ""),
         ("category", "Category", logic.CATEGORIES, ""),
         ("date", "Date", None, "DD-MM-YYYY"),
         ("time", "Time", None, "HH:MM, 24 hour"),
         ("notes", "Notes", None, "optional"),
     ]
     win, f = make_form("Book Appointment", fields)
+    add_doctor_picker(win, f, len(fields), choices)
 
     def submit():
+        doc_code = f["doctor"].get().split()[0]
         try:
-            a = logic.book_appointment(patients, appointments, f["patient"].get(), f["doctor"].get(),
-                                       f["category"].get(), f["date"].get(), f["time"].get(),
-                                       f["notes"].get())
+            a = logic.book_appointment(patients, appointments, doctors, f["patient"].get(),
+                                       doc_code, f["category"].get(), f["date"].get(),
+                                       f["time"].get(), f["notes"].get())
         except (logic.HospitalError, OSError) as e:
             messagebox.showerror("Error", str(e), parent=win)
             return
@@ -232,7 +291,7 @@ def open_book_appointment():
         win.destroy()
         refresh_view()
 
-    add_button(win, "Book", submit, len(fields))
+    add_button(win, "Book", submit, len(fields) + 1)
 
 
 APT_COLS = ("ID", "Patient", "Doctor", "Category", "Date", "Time", "Status", "Notes")
@@ -269,23 +328,28 @@ def show_daily():
 
 
 def open_edit_appointment(apt):
+    if not doctors:
+        messagebox.showinfo("No Doctors", "Register a doctor first.")
+        return
+    choices = logic.get_doctor_choices(doctors)
     fields = [
-        ("doctor", "Doctor name", None, ""),
+        ("doctor", "Doctor", choices, ""),
         ("category", "Category", logic.CATEGORIES, ""),
         ("date", "Date", None, "DD-MM-YYYY"),
         ("time", "Time", None, "HH:MM, 24 hour"),
         ("notes", "Notes", None, ""),
     ]
     win, f = make_form("Update Appointment " + apt.id, fields)
-    f["doctor"].insert(0, apt.doctor_name)
+    add_doctor_picker(win, f, len(fields), choices, apt.doctor_id, apt.doctor_name)
     f["category"].set(apt.category)
     f["date"].insert(0, apt.date)
     f["time"].insert(0, apt.time)
     f["notes"].insert(0, apt.notes)
 
     def submit():
+        doc_code = f["doctor"].get().split()[0]
         try:
-            logic.update_appointment(appointments, apt.id, f["doctor"].get(), f["category"].get(),
+            logic.update_appointment(appointments, doctors, apt.id, doc_code, f["category"].get(),
                                      f["date"].get(), f["time"].get(), f["notes"].get())
         except (logic.HospitalError, OSError) as e:
             messagebox.showerror("Error", str(e), parent=win)
@@ -294,7 +358,7 @@ def open_edit_appointment(apt):
         win.destroy()
         refresh_view()
 
-    add_button(win, "Update", submit, len(fields))
+    add_button(win, "Update", submit, len(fields) + 1)
 
 
 def selected_appointment(table):
@@ -359,7 +423,8 @@ def show_complete():
         if apt is None:
             return
         try:
-            apt, bill = logic.complete_appointment(appointments, bills, apt.id, notes.get() or None)
+            clean_notes = notes.get().strip() or None
+            apt, bill = logic.complete_appointment(appointments, bills, apt.id, clean_notes)
         except (logic.HospitalError, OSError) as e:
             messagebox.showerror("Error", str(e))
             return
@@ -462,6 +527,8 @@ handlers = {
     "Search Patients": show_search_patients,
     "Update Patient": open_update_patient,
     "Delete Patient": open_delete_patient,
+    "Register Doctor": open_register_doctor,
+    "View Doctors": show_doctors,
     "Book Appointment": open_book_appointment,
     "Daily Appointments": show_daily,
     "Update or Cancel Appointment": show_edit_appointments,
