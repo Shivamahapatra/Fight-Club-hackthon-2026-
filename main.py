@@ -438,14 +438,31 @@ def show_history():
     start_view(show_history, "Patient History")
     bar = ttk.Frame(content)
     bar.pack(fill="x", padx=10, pady=5)
-    ttk.Label(bar, text="Patient ID").pack(side="left")
-    pid = ttk.Entry(bar, width=15)
+    ttk.Label(bar, text="Patient ID or name").pack(side="left")
+    pid = ttk.Entry(bar, width=22)
     pid.pack(side="left", padx=5)
     table = make_table(("ID", "Details"), (80, 800))
 
     def run_show(event=None):
+        query = pid.get().strip()
+        if not query:
+            fill_table(table, [])
+            messagebox.showinfo("History", "No patient found.")
+            return
+        matches = logic.search_patients(patients, query)
+        if not matches:
+            fill_table(table, [])
+            messagebox.showinfo("History", "No patient found.")
+            return
+        exact = [p for p in matches if p.id == query.upper()]
+        if len(matches) > 1 and not exact:
+            lines = [p.id + " - " + p.name for p in matches]
+            messagebox.showinfo("Multiple Patients",
+                                "Several patients match. Type the ID:\n" + "\n".join(lines))
+            return
+        target = exact[0] if exact else matches[0]
         try:
-            patient, history = logic.get_patient_history(patients, appointments, bills, pid.get())
+            patient, history = logic.get_patient_history(patients, appointments, bills, target.id)
         except logic.HospitalError as e:
             messagebox.showerror("Error", str(e))
             return

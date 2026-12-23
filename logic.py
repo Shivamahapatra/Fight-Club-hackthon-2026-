@@ -32,6 +32,16 @@ class HospitalError(Exception):
     pass
 
 
+def clean_doctor_name(name):
+    # remove leading "Dr." or "Dr" (any case) and extra spaces
+    text = name.strip()
+    while True:
+        cleaned = re.sub(r"^dr\.?(?:\s+|$)", "", text, flags=re.IGNORECASE).strip()
+        if cleaned == text:
+            return cleaned
+        text = cleaned
+
+
 class Record:
     def __init__(self, record_id):
         self.id = record_id
@@ -67,7 +77,7 @@ class Appointment(Record):
         super().__init__(apt_id)
         self.patient_id = patient_id
         self.doctor_id = doctor_id
-        self.doctor_name = doctor_name
+        self.doctor_name = clean_doctor_name(doctor_name)
         self.category = category
         self.date = date
         self.time = time
@@ -75,8 +85,9 @@ class Appointment(Record):
         self.notes = notes
 
     def describe(self):
-        text = ("Appointment " + self.id + ": Dr. " + self.doctor_name + " (" + self.category
-                + ") on " + self.date + " " + self.time + " [" + self.status + "]")
+        text = ("Appointment " + self.id + ": Dr. " + clean_doctor_name(self.doctor_name)
+                + " (" + self.category + ") on " + self.date + " " + self.time
+                + " [" + self.status + "]")
         if self.notes:
             text += " Notes: " + self.notes
         return text
@@ -117,7 +128,7 @@ class Bill(Record):
 class Doctor(Record):
     def __init__(self, doctor_id, name, specialty, contact, room, days, hours):
         super().__init__(doctor_id)
-        self.name = name
+        self.name = clean_doctor_name(name)
         self.specialty = specialty
         self.contact = contact
         self.room = room
@@ -125,9 +136,8 @@ class Doctor(Record):
         self.hours = hours
 
     def describe(self):
-        label = self.name if self.name.lower().startswith("dr.") else "Dr. " + self.name
-        return (self.id + " " + label + ", " + self.specialty + ", "
-                + self.room + ", " + self.days + " " + self.hours)
+        return (self.id + " Dr. " + clean_doctor_name(self.name) + ", " + self.specialty
+                + ", " + self.room + ", " + self.days + " " + self.hours)
 
     def to_dict(self):
         return {"id": self.id, "name": self.name, "specialty": self.specialty,
@@ -361,9 +371,10 @@ def find_doctor(doctors, doctor_id):
 
 def register_doctor(doctors, name, specialty, contact, room, days, hours, doctor_id=None,
                     filepath=DOCTORS_FILE):
-    if not name.strip():
+    clean_name = clean_doctor_name(name)
+    if not clean_name:
         raise HospitalError("Doctor name is required.")
-    if any(d.name.lower() == name.strip().lower() for d in doctors):
+    if any(clean_doctor_name(d.name).lower() == clean_name.lower() for d in doctors):
         raise HospitalError("Doctor already registered.")
     if specialty not in CATEGORIES:
         raise HospitalError("Choose a specialty.")
@@ -383,7 +394,7 @@ def register_doctor(doctors, name, specialty, contact, room, days, hours, doctor
             raise HospitalError("Doctor ID already exists.")
     else:
         doctor_id = generate_id(doctors, "DOC")
-    doctor = Doctor(doctor_id, name.strip(), specialty, contact.strip(),
+    doctor = Doctor(doctor_id, clean_name, specialty, contact.strip(),
                     room.strip(), days.strip(), hours.strip())
     save_doctors(doctors + [doctor], filepath)
     doctors.append(doctor)
@@ -488,7 +499,7 @@ def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=
     >>> is_duplicate_slot([a], "Mehta", "20-12-2026", "10:30", exclude_id="APT001")
     False
     """
-    doctor = doctor_name.strip().lower()
+    doctor = clean_doctor_name(doctor_name).lower()
     target_id = doctor_id.strip().upper()
     for a in appointments:
         if a.status == "Cancelled" or a.id == exclude_id:
@@ -498,7 +509,7 @@ def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=
         if target_id and a.doctor_id:
             if a.doctor_id.upper() == target_id:
                 return True
-        elif a.doctor_name.lower() == doctor:
+        elif clean_doctor_name(a.doctor_name).lower() == doctor:
             return True
     return False
 
@@ -536,7 +547,8 @@ def book_appointment(patients, appointments, doctors, patient_id, doctor_id, cat
     else:
         apt_id = generate_id(appointments, "APT")
     if is_duplicate_slot(appointments, doctor.name, date_str, time_str, doctor_id=doctor.id):
-        raise HospitalError("This doctor already has an appointment on that date and time.")
+        raise HospitalError("This doctor already has an appointment at "
+                            + time_str.strip() + " on " + date_str.strip() + ".")
     apt = Appointment(apt_id, patient.id, doctor.name, category, date_str.strip(),
                       time_str.strip(), "Scheduled", notes.strip(), doctor.id)
     save_appointments(appointments + [apt], filepath)
@@ -553,7 +565,8 @@ def update_appointment(appointments, doctors, apt_id, doctor_id, category, date_
     check_appointment_fields(doctor.name, category, date_str, time_str)
     if is_duplicate_slot(appointments, doctor.name, date_str, time_str,
                          exclude_id=apt.id, doctor_id=doctor.id):
-        raise HospitalError("This doctor already has an appointment on that date and time.")
+        raise HospitalError("This doctor already has an appointment at "
+                            + time_str.strip() + " on " + date_str.strip() + ".")
     updated = Appointment(apt.id, apt.patient_id, doctor.name, category, date_str.strip(),
                           time_str.strip(), apt.status, notes.strip(), doctor.id)
     save_appointments([updated if a is apt else a for a in appointments], filepath)
@@ -615,7 +628,7 @@ def appointments_on_date(appointments, date_str):
 def doctor_group_key(apt):
     if apt.doctor_id:
         return apt.doctor_id.upper()
-    return apt.doctor_name.lower()
+    return clean_doctor_name(apt.doctor_name).lower()
 
 
 def get_doctor_counts(appointments):
