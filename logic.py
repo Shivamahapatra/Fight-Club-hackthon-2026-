@@ -421,3 +421,19 @@ def cancel_appointment(appointments, apt_id, filepath=APPOINTMENTS_FILE):
     apt.status = "Cancelled"
     save_appointments(appointments, filepath)
     return apt
+
+
+def complete_appointment(appointments, bills, apt_id, notes=None,
+                         appointments_path=APPOINTMENTS_FILE, billing_path=BILLING_FILE):
+    apt = find_appointment(appointments, apt_id)
+    if apt.status != "Scheduled":
+        raise HospitalError("Only a Scheduled appointment can be completed.")
+    bill = Bill(generate_id(bills, "BIL"), apt.id, apt.patient_id,
+                CATEGORY_FEES[apt.category], apt.date)
+    apt.status = "Completed"
+    if notes is not None:
+        apt.notes = notes.strip()
+    bills.append(bill)
+    save_appointments(appointments, appointments_path)
+    save_bills(bills, billing_path)
+    return apt, bill
