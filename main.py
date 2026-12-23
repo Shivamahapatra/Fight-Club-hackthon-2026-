@@ -1,3 +1,4 @@
+import os
 import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -30,8 +31,8 @@ def clear_content():
         w.destroy()
 
 
-def make_table(columns, widths):
-    frame = ttk.Frame(content)
+def make_table(columns, widths, parent=None):
+    frame = ttk.Frame(parent or content)
     frame.pack(fill="both", expand=True, padx=10, pady=10)
     table = ttk.Treeview(frame, columns=columns, show="headings")
     scroll = ttk.Scrollbar(frame, orient="vertical", command=table.yview)
@@ -386,6 +387,66 @@ def show_history():
     pid.bind("<Return>", run_show)
 
 
+def show_doctor_counts():
+    start_view(show_doctor_counts, "Doctors by Number of Appointments")
+    table = make_table(("Rank", "Doctor", "Appointments"), (60, 220, 110))
+    pairs = logic.get_doctor_counts(appointments)
+    fill_table(table, [(i + 1, name, n) for i, (name, n) in enumerate(pairs)])
+    if pairs:
+        top = [name for name, n in pairs if n == pairs[0][1]]
+        ttk.Label(content, text="Most appointments: " + ", ".join(top)).pack(anchor="w", padx=10, pady=(0, 10))
+
+
+def show_analytics():
+    start_view(show_analytics, "Hospital Analytics")
+    category, category_count = logic.get_most_common_category(appointments)
+    top_text = "none" if category is None else category + " (" + str(category_count) + ")"
+    summary = [
+        ("Total revenue", "Rs." + format(logic.get_total_revenue(bills), ".2f")),
+        ("Average billing per patient", "Rs." + format(logic.get_average_billing(bills), ".2f")),
+        ("Most common category", top_text),
+    ]
+    box = ttk.Frame(content)
+    box.pack(anchor="w", padx=20, pady=10)
+    for r, (label, value) in enumerate(summary):
+        ttk.Label(box, text=label + ":").grid(row=r, column=0, sticky="w", pady=2)
+        ttk.Label(box, text=value).grid(row=r, column=1, sticky="w", padx=20)
+    tabs = ttk.Notebook(content)
+    tabs.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+    top_tab = ttk.Frame(tabs)
+    tabs.add(top_tab, text="Top 3 Doctors")
+    t1 = make_table(("Rank", "Doctor", "Appointments"), (60, 220, 110), top_tab)
+    fill_table(t1, [(i + 1, n, c) for i, (n, c) in enumerate(logic.get_top_doctors(appointments))])
+
+    stats_tab = ttk.Frame(tabs)
+    tabs.add(stats_tab, text="Daily and Monthly")
+    t2 = make_table(("Period", "Date or month", "Appointments"), (100, 160, 110), stats_tab)
+    daily, monthly = logic.get_daily_and_monthly_stats(appointments)
+    fill_table(t2, [("Day", d, n) for d, n in daily] + [("Month", m, n) for m, n in monthly])
+
+    perf_tab = ttk.Frame(tabs)
+    tabs.add(perf_tab, text="Doctor Performance")
+    t3 = make_table(("Doctor", "Appointments", "Completed", "Cancelled", "Revenue"), (180, 110, 90, 90, 100), perf_tab)
+    perf = logic.get_doctor_performance(appointments, bills)
+    fill_table(t3, [(name, row["appointments"], row["completed"], row["cancelled"],
+                     format(row["revenue"], ".2f")) for name, row in perf.items()])
+
+
+def show_report():
+    start_view(show_report, "Hospital Report")
+    try:
+        path, text = logic.generate_report(patients, appointments, bills)
+    except OSError as e:
+        messagebox.showerror("Error", "Could not write the report: " + str(e))
+        return
+    box = tk.Text(content, wrap="word", height=24)
+    box.insert("1.0", text)
+    box.configure(state="disabled")
+    box.pack(fill="both", expand=True, padx=10, pady=10)
+    messagebox.showinfo("Report", "Report saved. File: " + os.path.basename(path))
+
+
 menu = ttk.Frame(root, padding=10)
 menu.pack(side="left", fill="y")
 content.pack(side="right", fill="both", expand=True)
@@ -401,9 +462,9 @@ handlers = {
     "Update or Cancel Appointment": show_edit_appointments,
     "Complete Appointment": show_complete,
     "Patient History": show_history,
-    "Doctor Counts": lambda: None,
-    "Analytics": lambda: None,
-    "Report": lambda: None,
+    "Doctor Counts": show_doctor_counts,
+    "Analytics": show_analytics,
+    "Report": show_report,
     "Exit": root.destroy,
 }
 for text, command in handlers.items():
