@@ -502,3 +502,46 @@ def get_doctor_performance(appointments, bills):
             row["cancelled"] += 1
         row["revenue"] += bill_by_apt.get(a.id, 0.0)
     return result
+
+
+def make_report_text(patients, appointments, bills):
+    daily, monthly = get_daily_and_monthly_stats(appointments)
+    category, category_count = get_most_common_category(appointments)
+    status_counts = Counter(a.status for a in appointments)
+    lines = ["MediCare+ Hospital Report", "Generated: " + datetime.now().strftime("%d-%m-%Y %H:%M"), ""]
+    lines.append("Patients registered: " + str(len(patients)))
+    lines.append("Appointments total: " + str(len(appointments)))
+    for status in ("Scheduled", "Completed", "Cancelled"):
+        lines.append("  " + status + ": " + str(status_counts.get(status, 0)))
+    lines.append("")
+    lines.append("Bills issued: " + str(len(bills)))
+    lines.append("Total revenue: Rs." + format(get_total_revenue(bills), ".2f"))
+    lines.append("Average billing per patient: Rs." + format(get_average_billing(bills), ".2f"))
+    if category:
+        lines.append("Most common category: " + category + " (" + str(category_count) + ")")
+    else:
+        lines.append("Most common category: none")
+    lines.append("")
+    lines.append("Top 3 doctors by appointments:")
+    for name, n in get_top_doctors(appointments):
+        lines.append("  " + name + ": " + str(n))
+    lines.append("")
+    lines.append("Doctor performance (appointments, completed, cancelled, revenue):")
+    for name, row in get_doctor_performance(appointments, bills).items():
+        lines.append("  " + name + ": " + str(row["appointments"]) + ", " + str(row["completed"])
+                     + ", " + str(row["cancelled"]) + ", Rs." + format(row["revenue"], ".2f"))
+    lines.append("")
+    lines.append("Appointments per day:")
+    for day, n in daily:
+        lines.append("  " + day + ": " + str(n))
+    lines.append("Appointments per month:")
+    for month, n in monthly:
+        lines.append("  " + month + ": " + str(n))
+    return "\n".join(lines) + "\n"
+
+
+def generate_report(patients, appointments, bills, filepath=REPORT_FILE):
+    text = make_report_text(patients, appointments, bills)
+    with open(filepath, "w") as f:
+        f.write(text)
+    return filepath, text
