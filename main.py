@@ -32,11 +32,13 @@ content = ttk.Frame(root)
 
 
 def clear_content():
+    """Removes all widgets from the right-side content area."""
     for w in content.winfo_children():
         w.destroy()
 
 
 def make_table(columns, widths, parent=None):
+    """Creates a scrollable Treeview table with headings and column widths."""
     frame = ttk.Frame(parent or content)
     frame.pack(fill="both", expand=True, padx=10, pady=10)
     table = ttk.Treeview(frame, columns=columns, show="headings", height=15)
@@ -51,6 +53,7 @@ def make_table(columns, widths, parent=None):
 
 
 def fill_table(table, rows):
+    """Replaces all rows in a Treeview table with new data."""
     for row in table.get_children():
         table.delete(row)
     for r in rows:
@@ -58,6 +61,7 @@ def fill_table(table, rows):
 
 
 def start_view(view, title):
+    """Clears the content area and shows a new screen heading."""
     global current_view
     current_view = view
     clear_content()
@@ -66,11 +70,13 @@ def start_view(view, title):
 
 
 def refresh_view():
+    """Reloads the currently active screen."""
     if current_view:
         current_view()
 
 
 def make_form(title, fields):
+    """Builds a Toplevel form window with labelled entry and dropdown fields."""
     # fields: (key, label, values, hint). values is a list for a dropdown
     win = tk.Toplevel(root)
     win.title(title)
@@ -92,10 +98,12 @@ def make_form(title, fields):
 
 
 def add_button(win, text, command, row):
+    """Places a submit button at the bottom of a form window."""
     ttk.Button(win, text=text, command=command).grid(row=row, column=1, pady=10, sticky="e")
 
 
 def patient_row(p):
+    """Formats a patient object as a tuple of table column values."""
     return (p.id, p.name, p.age, p.gender, p.contact, p.address)
 
 
@@ -104,6 +112,7 @@ PATIENT_WIDTHS = (70, 160, 50, 70, 110, 250)
 
 
 def open_register_patient():
+    """Opens the form window to register a new patient."""
     fields = [
         ("name", "Name", None, ""),
         ("age", "Age", None, "0 to 120"),
@@ -128,6 +137,7 @@ def open_register_patient():
 
 
 def show_patients():
+    """Displays all registered patients in a table."""
     start_view(show_patients, "Registered Patients")
     table = make_table(PATIENT_COLS, PATIENT_WIDTHS)
     fill_table(table, [patient_row(p) for p in patients])
@@ -138,6 +148,7 @@ DOCTOR_WIDTHS = (70, 140, 125, 105, 80, 90, 110)
 
 
 def open_register_doctor():
+    """Opens the form window to register a new doctor."""
     fields = [
         ("name", "Name", None, "e.g. Dr. Mehta"),
         ("specialty", "Specialty", logic.CATEGORIES, ""),
@@ -164,12 +175,14 @@ def open_register_doctor():
 
 
 def show_doctors():
+    """Displays all registered doctors in a table."""
     start_view(show_doctors, "Registered Doctors")
     table = make_table(DOCTOR_COLS, DOCTOR_WIDTHS)
     fill_table(table, [(d.id, d.name, d.specialty, d.contact, d.room, d.days, d.hours) for d in doctors])
 
 
 def show_search_patients():
+    """Displays the patient search bar and matching results table."""
     start_view(show_search_patients, "Search Patients")
     bar = ttk.Frame(content)
     bar.pack(fill="x", padx=10, pady=5)
@@ -190,6 +203,7 @@ def show_search_patients():
 
 
 def open_update_patient():
+    """Opens the form window to load and edit an existing patient."""
     fields = [
         ("id", "Patient ID", None, ""),
         ("name", "Name", None, ""),
@@ -227,6 +241,7 @@ def open_update_patient():
 
 
 def open_delete_patient():
+    """Opens the dialog window to delete a patient by ID."""
     win, f = make_form("Delete Patient", [("id", "Patient ID", None, "")])
 
     def submit():
@@ -246,6 +261,7 @@ def open_delete_patient():
 
 
 def add_doctor_picker(win, f, row, choices, current_id="", current_name=""):
+    """Configures the doctor dropdown and live detail label on a form."""
     box = f["doctor"]
     box.configure(width=70)
     selected = choices[0]
@@ -263,6 +279,7 @@ def add_doctor_picker(win, f, row, choices, current_id="", current_name=""):
 
 
 def open_book_appointment():
+    """Opens the form window to book a new appointment."""
     if not doctors:
         messagebox.showinfo("No Doctors", "Register a doctor first.")
         return
@@ -299,10 +316,12 @@ APT_WIDTHS = (70, 75, 120, 120, 90, 60, 80, 220)
 
 
 def apt_row(a):
+    """Formats an appointment object as a tuple of table column values."""
     return (a.id, a.patient_id, a.doctor_name, a.category, a.date, a.time, a.status, a.notes)
 
 
 def show_daily():
+    """Displays appointments for a chosen date using the date generator."""
     start_view(show_daily, "Daily Appointments")
     bar = ttk.Frame(content)
     bar.pack(fill="x", padx=10, pady=5)
@@ -328,6 +347,7 @@ def show_daily():
 
 
 def open_edit_appointment(apt):
+    """Opens the form window to update a scheduled appointment."""
     if not doctors:
         messagebox.showinfo("No Doctors", "Register a doctor first.")
         return
@@ -362,6 +382,7 @@ def open_edit_appointment(apt):
 
 
 def selected_appointment(table):
+    """Returns the appointment currently selected in a table."""
     selected = table.selection()
     if not selected:
         messagebox.showinfo("Select", "Select an appointment first.")
@@ -375,6 +396,7 @@ def selected_appointment(table):
 
 
 def show_edit_appointments():
+    """Displays all appointments with buttons to update or cancel one."""
     start_view(show_edit_appointments, "Update or Cancel Appointment")
     table = make_table(APT_COLS, APT_WIDTHS)
     fill_table(table, [apt_row(a) for a in appointments])
@@ -409,6 +431,7 @@ def show_edit_appointments():
 
 
 def show_complete():
+    """Displays scheduled appointments so one can be completed and billed."""
     start_view(show_complete, "Complete Appointment")
     table = make_table(APT_COLS, APT_WIDTHS)
     fill_table(table, [apt_row(a) for a in appointments if a.status == "Scheduled"])
@@ -435,6 +458,7 @@ def show_complete():
 
 
 def show_history():
+    """Displays a patient's appointments and bills searched by ID or name."""
     start_view(show_history, "Patient History")
     bar = ttk.Frame(content)
     bar.pack(fill="x", padx=10, pady=5)
@@ -475,6 +499,7 @@ def show_history():
 
 
 def show_doctor_counts():
+    """Displays doctors ranked by their non-cancelled appointment count."""
     start_view(show_doctor_counts, "Doctors by Number of Appointments")
     table = make_table(("Rank", "Doctor", "Appointments"), (60, 220, 110))
     pairs = logic.get_doctor_counts(appointments)
@@ -485,6 +510,7 @@ def show_doctor_counts():
 
 
 def show_analytics():
+    """Displays hospital revenue, top doctors, trends, and doctor performance."""
     start_view(show_analytics, "Hospital Analytics")
     category, category_count = logic.get_most_common_category(appointments)
     top_text = "none" if category is None else category + " (" + str(category_count) + ")"
@@ -521,6 +547,7 @@ def show_analytics():
 
 
 def show_report():
+    """Generates the text report file and displays it in the window."""
     start_view(show_report, "Hospital Report")
     try:
         path, text = logic.generate_report(patients, appointments, bills)

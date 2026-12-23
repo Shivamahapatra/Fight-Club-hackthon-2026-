@@ -29,10 +29,12 @@ DOCTOR_FIELDS = ["id", "name", "specialty", "contact", "room", "days", "hours"]
 
 
 class HospitalError(Exception):
+    """Signals a validation or business rule error."""
     pass
 
 
 def clean_doctor_name(name):
+    """Strips extra spaces and any leading Dr. prefix from a doctor name."""
     # remove leading "Dr." or "Dr" (any case) and extra spaces
     text = name.strip()
     while True:
@@ -43,6 +45,7 @@ def clean_doctor_name(name):
 
 
 class Record:
+    """Represents a hospital record with an ID and a short description."""
     def __init__(self, record_id):
         self.id = record_id
 
@@ -51,6 +54,7 @@ class Record:
 
 
 class Patient(Record):
+    """Stores a registered patient's personal details."""
     def __init__(self, patient_id, name, age, gender, contact, address):
         super().__init__(patient_id)
         self.name = name
@@ -72,6 +76,7 @@ class Patient(Record):
 
 
 class Appointment(Record):
+    """Stores a scheduled, completed, or cancelled appointment."""
     def __init__(self, apt_id, patient_id, doctor_name, category, date, time,
                  status="Scheduled", notes="", doctor_id=""):
         super().__init__(apt_id)
@@ -105,6 +110,7 @@ class Appointment(Record):
 
 
 class Bill(Record):
+    """Stores a billing record generated when an appointment is completed."""
     def __init__(self, bill_id, appointment_id, patient_id, amount, date):
         super().__init__(bill_id)
         self.appointment_id = appointment_id
@@ -126,6 +132,7 @@ class Bill(Record):
 
 
 class Doctor(Record):
+    """Stores a registered doctor's specialty, contact, and schedule."""
     def __init__(self, doctor_id, name, specialty, contact, room, days, hours):
         super().__init__(doctor_id)
         self.name = clean_doctor_name(name)
@@ -151,6 +158,7 @@ class Doctor(Record):
 
 
 def backup_bad_file(filepath):
+    """Renames a broken data file to .bak and returns a warning message."""
     backup = os.path.splitext(filepath)[0] + ".bak"
     try:
         os.replace(filepath, backup)
@@ -161,6 +169,7 @@ def backup_bad_file(filepath):
 
 
 def save_csv(records, fields, filepath):
+    """Writes a list of records to a CSV file with a header row."""
     with open(filepath, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
@@ -169,6 +178,7 @@ def save_csv(records, fields, filepath):
 
 
 def validate_loaded(record):
+    """Checks that a loaded record has valid IDs, dates, times, and fields."""
     if isinstance(record, Patient):
         if (not validate_patient_id(record.id) or not record.name.strip()
                 or record.age < 0 or record.age > 120 or record.gender not in GENDERS
@@ -196,6 +206,7 @@ def validate_loaded(record):
 
 
 def load_csv(filepath, fields, cls):
+    """Loads and validates records from a CSV file, backing up broken files."""
     if not os.path.exists(filepath):
         try:
             save_csv([], fields, filepath)
@@ -218,35 +229,43 @@ def load_csv(filepath, fields, cls):
 
 
 def save_patients(patients, filepath=PATIENTS_FILE):
+    """Saves all patient records to the patients CSV file."""
     save_csv(patients, PATIENT_FIELDS, filepath)
 
 
 def load_patients(filepath=PATIENTS_FILE):
+    """Loads all patient records from the patients CSV file."""
     return load_csv(filepath, PATIENT_FIELDS, Patient)
 
 
 def save_bills(bills, filepath=BILLING_FILE):
+    """Saves all bill records to the billing CSV file."""
     save_csv(bills, BILL_FIELDS, filepath)
 
 
 def load_bills(filepath=BILLING_FILE):
+    """Loads all bill records from the billing CSV file."""
     return load_csv(filepath, BILL_FIELDS, Bill)
 
 
 def save_doctors(doctors, filepath=DOCTORS_FILE):
+    """Saves all doctor records to the doctors CSV file."""
     save_csv(doctors, DOCTOR_FIELDS, filepath)
 
 
 def load_doctors(filepath=DOCTORS_FILE):
+    """Loads all doctor records from the doctors CSV file."""
     return load_csv(filepath, DOCTOR_FIELDS, Doctor)
 
 
 def save_appointments(appointments, filepath=APPOINTMENTS_FILE):
+    """Saves all appointment records to the appointments JSON file."""
     with open(filepath, "w") as f:
         json.dump([a.to_dict() for a in appointments], f, indent=2)
 
 
 def load_appointments(filepath=APPOINTMENTS_FILE):
+    """Loads and validates appointments from JSON, backing up broken files."""
     if not os.path.exists(filepath):
         try:
             save_appointments([], filepath)
@@ -267,6 +286,7 @@ def load_appointments(filepath=APPOINTMENTS_FILE):
 
 def load_all(patients_path=PATIENTS_FILE, appointments_path=APPOINTMENTS_FILE,
              billing_path=BILLING_FILE, doctors_path=DOCTORS_FILE):
+    """Loads patients, appointments, bills, and doctors and collects warnings."""
     patients, w1 = load_patients(patients_path)
     appointments, w2 = load_appointments(appointments_path)
     bills, w3 = load_bills(billing_path)
@@ -276,31 +296,39 @@ def load_all(patients_path=PATIENTS_FILE, appointments_path=APPOINTMENTS_FILE,
 
 
 def validate_patient_id(pid):
+    """Checks whether a string matches the PAT001 ID format."""
     return re.fullmatch(r"PAT\d{3}", pid.strip()) is not None
 
 
 def validate_appointment_id(aid):
+    """Checks whether a string matches the APT001 ID format."""
     return re.fullmatch(r"APT\d{3}", aid.strip()) is not None
 
 
 def validate_doctor_id(did):
+    """Checks whether a string matches the DOC001 ID format."""
     return re.fullmatch(r"DOC\d{3}", did.strip()) is not None
 
 
 def validate_bill_id(bid):
+    """Checks whether a string matches the BIL001 ID format."""
     return re.fullmatch(r"BIL\d{3}", bid.strip()) is not None
 
 
 def validate_hours(hours_str):
+    """Checks whether working hours match 24-hour HH:MM-HH:MM format."""
     return re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d", hours_str.strip()) is not None
 
 
 def validate_contact(contact):
+    """Checks whether a contact number has exactly 10 digits."""
     return re.fullmatch(r"\d{10}", contact.strip()) is not None
 
 
 def validate_date(date_str):
     """
+    Checks whether a string is a real calendar date in DD-MM-YYYY format.
+
     >>> validate_date("22-12-2026")
     True
     >>> validate_date("31-02-2026")
@@ -320,6 +348,8 @@ def validate_date(date_str):
 
 def validate_time(time_str):
     """
+    Checks whether a string is a valid 24-hour HH:MM time.
+
     >>> validate_time("09:30")
     True
     >>> validate_time("24:00")
@@ -331,6 +361,7 @@ def validate_time(time_str):
 
 
 def parse_age(age):
+    """Converts an age value to an integer between 0 and 120."""
     try:
         value = int(str(age).strip())
     except ValueError:
@@ -341,10 +372,12 @@ def parse_age(age):
 
 
 def get_words(text):
+    """Extracts lowercase alphanumeric words from text as a set."""
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
 def generate_id(records, prefix):
+    """Returns the next 3-digit ID for a prefix and blocks overflow past 999."""
     nums = [int(r.id[len(prefix):]) for r in records
             if r.id.startswith(prefix) and r.id[len(prefix):].isdigit()]
     next_num = max(nums) + 1 if nums else 1
@@ -354,6 +387,7 @@ def generate_id(records, prefix):
 
 
 def find_patient(patients, patient_id):
+    """Looks up a patient by ID without case sensitivity."""
     target = patient_id.strip().upper()
     for p in patients:
         if p.id == target:
@@ -362,6 +396,7 @@ def find_patient(patients, patient_id):
 
 
 def find_doctor(doctors, doctor_id):
+    """Looks up a doctor by ID without case sensitivity."""
     target = doctor_id.strip().upper()
     for d in doctors:
         if d.id == target:
@@ -371,6 +406,7 @@ def find_doctor(doctors, doctor_id):
 
 def register_doctor(doctors, name, specialty, contact, room, days, hours, doctor_id=None,
                     filepath=DOCTORS_FILE):
+    """Validates and saves a new doctor record before adding it to memory."""
     clean_name = clean_doctor_name(name)
     if not clean_name:
         raise HospitalError("Doctor name is required.")
@@ -403,6 +439,8 @@ def register_doctor(doctors, name, specialty, contact, room, days, hours, doctor
 
 def get_doctor_choices(doctors):
     """
+    Returns formatted description strings for the doctor dropdown.
+
     >>> d = Doctor("DOC001", "Mehta", "Cardiology", "9876543210", "Room 3", "Mon-Fri", "09:00-13:00")
     >>> get_doctor_choices([d])
     ['DOC001 Dr. Mehta, Cardiology, Room 3, Mon-Fri 09:00-13:00']
@@ -411,6 +449,7 @@ def get_doctor_choices(doctors):
 
 
 def check_patient_fields(name, age, gender, contact, address):
+    """Validates patient fields and returns the parsed integer age."""
     if not name.strip():
         raise HospitalError("Name is required.")
     age = parse_age(age)
@@ -425,6 +464,7 @@ def check_patient_fields(name, age, gender, contact, address):
 
 def register_patient(patients, name, age, gender, contact, address, patient_id=None,
                      filepath=PATIENTS_FILE):
+    """Validates and saves a new patient before adding it to memory."""
     age = check_patient_fields(name, age, gender, contact, address)
     if patient_id:
         patient_id = patient_id.strip()
@@ -441,6 +481,7 @@ def register_patient(patients, name, age, gender, contact, address, patient_id=N
 
 
 def search_patients(patients, query):
+    """Filters patients whose ID or name matches a search query."""
     words = get_words(query)
     q = query.strip().lower()
     match = lambda p: (q in p.id.lower() or q in p.name.lower()
@@ -450,6 +491,7 @@ def search_patients(patients, query):
 
 def update_patient(patients, patient_id, name, age, gender, contact, address,
                    filepath=PATIENTS_FILE):
+    """Validates and saves changes to an existing patient record."""
     patient = find_patient(patients, patient_id)
     age = check_patient_fields(name, age, gender, contact, address)
     updated = Patient(patient.id, name.strip(), age, gender, contact.strip(), address.strip())
@@ -463,6 +505,7 @@ def update_patient(patients, patient_id, name, age, gender, contact, address,
 
 
 def delete_patient(patients, appointments, patient_id, filepath=PATIENTS_FILE):
+    """Removes a patient if they have no appointments and saves the CSV."""
     patient = find_patient(patients, patient_id)
     count = len([a for a in appointments if a.patient_id == patient.id])
     if count:
@@ -474,6 +517,7 @@ def delete_patient(patients, appointments, patient_id, filepath=PATIENTS_FILE):
 
 
 def history_key(record):
+    """Returns a sort key placing appointments and bills in chronological order."""
     # appointments sort by time, a bill goes after the appointments of its day
     day = datetime.strptime(record.date, "%d-%m-%Y")
     if isinstance(record, Appointment):
@@ -482,6 +526,7 @@ def history_key(record):
 
 
 def get_patient_history(patients, appointments, bills, patient_id):
+    """Returns a patient and their appointments and bills sorted by date."""
     patient = find_patient(patients, patient_id)
     records = [a for a in appointments if a.patient_id == patient.id]
     records += [b for b in bills if b.patient_id == patient.id]
@@ -491,6 +536,8 @@ def get_patient_history(patients, appointments, bills, patient_id):
 
 def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=None, doctor_id=""):
     """
+    Checks if an active appointment already exists for that doctor and slot.
+
     >>> a = Appointment("APT001", "PAT001", "Mehta", "Cardiology", "20-12-2026", "10:30")
     >>> is_duplicate_slot([a], "MEHTA", "20-12-2026", "10:30")
     True
@@ -515,6 +562,7 @@ def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=
 
 
 def find_appointment(appointments, apt_id):
+    """Looks up an appointment by ID without case sensitivity."""
     target = apt_id.strip().upper()
     for a in appointments:
         if a.id == target:
@@ -523,6 +571,7 @@ def find_appointment(appointments, apt_id):
 
 
 def check_appointment_fields(doctor_name, category, date_str, time_str):
+    """Validates doctor name, category, date, and time for an appointment."""
     if not doctor_name.strip():
         raise HospitalError("Doctor name is required.")
     if category not in CATEGORIES:
@@ -535,6 +584,7 @@ def check_appointment_fields(doctor_name, category, date_str, time_str):
 
 def book_appointment(patients, appointments, doctors, patient_id, doctor_id, category, date_str,
                      time_str, notes="", apt_id=None, filepath=APPOINTMENTS_FILE):
+    """Validates and saves a new appointment after checking for slot conflicts."""
     patient = find_patient(patients, patient_id)
     doctor = find_doctor(doctors, doctor_id)
     check_appointment_fields(doctor.name, category, date_str, time_str)
@@ -558,6 +608,7 @@ def book_appointment(patients, appointments, doctors, patient_id, doctor_id, cat
 
 def update_appointment(appointments, doctors, apt_id, doctor_id, category, date_str, time_str,
                        notes="", filepath=APPOINTMENTS_FILE):
+    """Validates and saves updates to a scheduled appointment."""
     apt = find_appointment(appointments, apt_id)
     if apt.status != "Scheduled":
         raise HospitalError("Only a Scheduled appointment can be updated.")
@@ -580,6 +631,7 @@ def update_appointment(appointments, doctors, apt_id, doctor_id, category, date_
 
 
 def cancel_appointment(appointments, apt_id, filepath=APPOINTMENTS_FILE):
+    """Marks a scheduled appointment as Cancelled and saves the file."""
     apt = find_appointment(appointments, apt_id)
     if apt.status != "Scheduled":
         raise HospitalError("Only a Scheduled appointment can be cancelled.")
@@ -592,6 +644,7 @@ def cancel_appointment(appointments, apt_id, filepath=APPOINTMENTS_FILE):
 
 def complete_appointment(appointments, bills, apt_id, notes=None,
                          appointments_path=APPOINTMENTS_FILE, billing_path=BILLING_FILE):
+    """Marks an appointment Completed, creates its bill, and saves both files."""
     apt = find_appointment(appointments, apt_id)
     if apt.status != "Scheduled":
         raise HospitalError("Only a Scheduled appointment can be completed.")
@@ -618,6 +671,7 @@ def complete_appointment(appointments, bills, apt_id, notes=None,
 
 
 def appointments_on_date(appointments, date_str):
+    """Yields all appointments scheduled on a given DD-MM-YYYY date."""
     if not validate_date(date_str):
         raise HospitalError("Date must be a real date in DD-MM-YYYY format.")
     for apt in appointments:
@@ -626,6 +680,7 @@ def appointments_on_date(appointments, date_str):
 
 
 def doctor_group_key(apt):
+    """Returns the grouping key for a doctor using ID or cleaned name."""
     if apt.doctor_id:
         return apt.doctor_id.upper()
     return clean_doctor_name(apt.doctor_name).lower()
@@ -633,6 +688,8 @@ def doctor_group_key(apt):
 
 def get_doctor_counts(appointments):
     """
+    Counts non-cancelled appointments per doctor, sorted highest first.
+
     >>> a = Appointment("APT001", "PAT001", "Mehta", "Cardiology", "20-12-2026", "10:00")
     >>> b = Appointment("APT002", "PAT001", "Mehta", "Cardiology", "20-12-2026", "11:00", "Cancelled")
     >>> get_doctor_counts([a, b])
@@ -648,14 +705,17 @@ def get_doctor_counts(appointments):
 
 
 def get_top_doctors(appointments, n=3):
+    """Returns the top doctors by non-cancelled appointment count."""
     return get_doctor_counts(appointments)[:n]
 
 
 def get_total_revenue(bills):
+    """Returns the sum of all bill amounts."""
     return sum(b.amount for b in bills)
 
 
 def get_most_common_category(appointments):
+    """Returns the most common non-cancelled appointment category and its count."""
     counts = Counter(a.category for a in appointments if a.status != "Cancelled")
     if not counts:
         return None, 0
@@ -663,6 +723,7 @@ def get_most_common_category(appointments):
 
 
 def get_average_billing(bills):
+    """Returns the average total billed per patient who has at least one bill."""
     # average of the total billed to each patient who has a bill
     patient_ids = {b.patient_id for b in bills}
     if not patient_ids:
@@ -672,6 +733,7 @@ def get_average_billing(bills):
 
 
 def get_daily_and_monthly_stats(appointments):
+    """Returns chronological daily and monthly non-cancelled appointment counts."""
     active = [a for a in appointments if a.status != "Cancelled"]
     daily = Counter(a.date for a in active)
     monthly = Counter(a.date[3:] for a in active)
@@ -681,6 +743,7 @@ def get_daily_and_monthly_stats(appointments):
 
 
 def get_doctor_performance(appointments, bills):
+    """Builds per-doctor totals for appointments, completed, cancelled, and revenue."""
     bill_by_apt = {b.appointment_id: b.amount for b in bills}
     shown = {doctor_group_key(a): a.doctor_name for a in reversed(appointments)}
     result = {name: {"appointments": 0, "completed": 0, "cancelled": 0, "revenue": 0.0}
@@ -698,6 +761,7 @@ def get_doctor_performance(appointments, bills):
 
 
 def make_report_text(patients, appointments, bills):
+    """Builds the plain-text hospital activity and revenue report."""
     daily, monthly = get_daily_and_monthly_stats(appointments)
     category, category_count = get_most_common_category(appointments)
     status_counts = Counter(a.status for a in appointments)
@@ -734,6 +798,7 @@ def make_report_text(patients, appointments, bills):
 
 
 def generate_report(patients, appointments, bills, filepath=REPORT_FILE):
+    """Writes the hospital report to a text file and returns its path and text."""
     text = make_report_text(patients, appointments, bills)
     with open(filepath, "w") as f:
         f.write(text)
