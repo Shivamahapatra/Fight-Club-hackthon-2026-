@@ -338,6 +338,54 @@ def show_edit_appointments():
     ttk.Button(bar, text="Cancel Selected", command=cancel_selected).pack(side="left")
 
 
+def show_complete():
+    start_view(show_complete, "Complete Appointment")
+    table = make_table(APT_COLS, APT_WIDTHS)
+    fill_table(table, [apt_row(a) for a in appointments if a.status == "Scheduled"])
+    bar = ttk.Frame(content)
+    bar.pack(anchor="e", padx=10, pady=(0, 10))
+    ttk.Label(bar, text="Diagnosis notes").pack(side="left")
+    notes = ttk.Entry(bar, width=40)
+    notes.pack(side="left", padx=5)
+
+    def complete_selected():
+        apt = selected_appointment(table)
+        if apt is None:
+            return
+        try:
+            apt, bill = logic.complete_appointment(appointments, bills, apt.id, notes.get() or None)
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e))
+            return
+        messagebox.showinfo("Done", "Appointment completed. " + bill.describe())
+        show_complete()
+
+    ttk.Button(bar, text="Complete Selected", command=complete_selected).pack(side="left")
+
+
+def show_history():
+    start_view(show_history, "Patient History")
+    bar = ttk.Frame(content)
+    bar.pack(fill="x", padx=10, pady=5)
+    ttk.Label(bar, text="Patient ID").pack(side="left")
+    pid = ttk.Entry(bar, width=15)
+    pid.pack(side="left", padx=5)
+    table = make_table(("ID", "Details"), (80, 800))
+
+    def run_show(event=None):
+        try:
+            patient, history = logic.get_patient_history(patients, appointments, bills, pid.get())
+        except logic.HospitalError as e:
+            messagebox.showerror("Error", str(e))
+            return
+        # patient, appointments and bills are in one list, describe() is called on each
+        records = [patient] + history
+        fill_table(table, [(r.id, r.describe()) for r in records])
+
+    ttk.Button(bar, text="Show", command=run_show).pack(side="left", padx=5)
+    pid.bind("<Return>", run_show)
+
+
 menu = ttk.Frame(root, padding=10)
 menu.pack(side="left", fill="y")
 content.pack(side="right", fill="both", expand=True)
@@ -351,8 +399,8 @@ handlers = {
     "Book Appointment": open_book_appointment,
     "Daily Appointments": show_daily,
     "Update or Cancel Appointment": show_edit_appointments,
-    "Complete Appointment": lambda: None,
-    "Patient History": lambda: None,
+    "Complete Appointment": show_complete,
+    "Patient History": show_history,
     "Doctor Counts": lambda: None,
     "Analytics": lambda: None,
     "Report": lambda: None,

@@ -71,8 +71,11 @@ class Appointment(Record):
         self.notes = notes
 
     def describe(self):
-        return ("Appointment " + self.id + ": Dr. " + self.doctor_name + " (" + self.category
+        text = ("Appointment " + self.id + ": Dr. " + self.doctor_name + " (" + self.category
                 + ") on " + self.date + " " + self.time + " [" + self.status + "]")
+        if self.notes:
+            text += " Notes: " + self.notes
+        return text
 
     def to_dict(self):
         return {"id": self.id, "patient_id": self.patient_id, "doctor_name": self.doctor_name,
