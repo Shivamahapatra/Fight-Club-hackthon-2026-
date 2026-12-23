@@ -1,13 +1,14 @@
 import os
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, font as tkfont
 
 import logic
 
 BG = "#f4f6f8"
 ACCENT = "#1f6f78"
 TITLE_FONT = ("Segoe UI", 13, "bold") if sys.platform == "win32" else ("Helvetica", 13, "bold")
+FONT_FAMILY = "Segoe UI" if sys.platform == "win32" else "Helvetica"
 
 root = tk.Tk()
 root.title("MediCare+ Hospital")
@@ -17,6 +18,10 @@ root.configure(bg=BG)
 style = ttk.Style()
 style.configure("TFrame", background=BG)
 style.configure("TLabel", background=BG)
+table_font = tkfont.Font(family=FONT_FAMILY, size=10)
+row_height = max(26, table_font.metrics("linespace") + 10)
+style.configure("Treeview", font=table_font, rowheight=row_height)
+style.configure("Treeview.Heading", font=table_font)
 
 patients, appointments, bills, warnings = logic.load_all()
 for w in warnings:
@@ -34,7 +39,7 @@ def clear_content():
 def make_table(columns, widths, parent=None):
     frame = ttk.Frame(parent or content)
     frame.pack(fill="both", expand=True, padx=10, pady=10)
-    table = ttk.Treeview(frame, columns=columns, show="headings")
+    table = ttk.Treeview(frame, columns=columns, show="headings", height=15)
     scroll = ttk.Scrollbar(frame, orient="vertical", command=table.yview)
     table.configure(yscrollcommand=scroll.set)
     for col, width in zip(columns, widths):

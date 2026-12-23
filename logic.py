@@ -137,6 +137,9 @@ def load_csv(filepath, fields, cls):
     try:
         with open(filepath, newline="") as f:
             reader = csv.DictReader(f)
+            if reader.fieldnames is None:
+                # empty file: treat as no records
+                return [], None
             if reader.fieldnames != fields:
                 raise ValueError("bad header")
             return [cls.from_dict(row) for row in reader], None
@@ -255,12 +258,16 @@ def get_words(text):
 def generate_id(records, prefix):
     nums = [int(r.id[len(prefix):]) for r in records
             if r.id.startswith(prefix) and r.id[len(prefix):].isdigit()]
-    return prefix + format(max(nums) + 1 if nums else 1, "03d")
+    next_num = max(nums) + 1 if nums else 1
+    if next_num >= 1000:
+        raise HospitalError("No more IDs left for " + prefix + ". Contact the admin.")
+    return prefix + format(next_num, "03d")
 
 
 def find_patient(patients, patient_id):
+    target = patient_id.strip().upper()
     for p in patients:
-        if p.id == patient_id.strip():
+        if p.id == target:
             return p
     raise HospitalError("Unknown patient: " + patient_id.strip())
 
@@ -290,8 +297,8 @@ def register_patient(patients, name, age, gender, contact, address, patient_id=N
     else:
         patient_id = generate_id(patients, "PAT")
     patient = Patient(patient_id, name.strip(), age, gender, contact.strip(), address.strip())
+    save_patients(patients + [patient], filepath)
     patients.append(patient)
-    save_patients(patients, filepath)
     return patient
 
 
@@ -307,12 +314,17 @@ def update_patient(patients, patient_id, name, age, gender, contact, address,
                    filepath=PATIENTS_FILE):
     patient = find_patient(patients, patient_id)
     age = check_patient_fields(name, age, gender, contact, address)
+    old = (patient.name, patient.age, patient.gender, patient.contact, patient.address)
     patient.name = name.strip()
     patient.age = age
     patient.gender = gender
     patient.contact = contact.strip()
     patient.address = address.strip()
-    save_patients(patients, filepath)
+    try:
+        save_patients(patients, filepath)
+    except OSError:
+        patient.name, patient.age, patient.gender, patient.contact, patient.address = old
+        raise
     return patient
 
 
@@ -322,8 +334,9 @@ def delete_patient(patients, appointments, patient_id, filepath=PATIENTS_FILE):
     if count:
         raise HospitalError("Cannot delete " + patient.id + ": the patient has "
                             + str(count) + " appointment(s) on record.")
+    remaining = [p for p in patients if p.id != patient.id]
+    save_patients(remaining, filepath)
     patients.remove(patient)
-    save_patients(patients, filepath)
 
 
 def history_key(record):
@@ -362,8 +375,9 @@ def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=
 
 
 def find_appointment(appointments, apt_id):
+    target = apt_id.strip().upper()
     for a in appointments:
-        if a.id == apt_id.strip():
+        if a.id == target:
             return a
     raise HospitalError("Unknown appointment: " + apt_id.strip())
 
@@ -395,8 +409,8 @@ def book_appointment(patients, appointments, patient_id, doctor_name, category, 
         raise HospitalError("This doctor already has an appointment on that date and time.")
     apt = Appointment(apt_id, patient.id, doctor_name.strip(), category, date_str.strip(),
                       time_str.strip(), "Scheduled", notes.strip())
+    save_appointments(appointments + [apt], filepath)
     appointments.append(apt)
-    save_appointments(appointments, filepath)
     return apt
 
 
@@ -408,12 +422,17 @@ def update_appointment(appointments, apt_id, doctor_name, category, date_str, ti
     check_appointment_fields(doctor_name, category, date_str, time_str)
     if is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=apt.id):
         raise HospitalError("This doctor already has an appointment on that date and time.")
+    old = (apt.doctor_name, apt.category, apt.date, apt.time, apt.notes)
     apt.doctor_name = doctor_name.strip()
     apt.category = category
     apt.date = date_str.strip()
     apt.time = time_str.strip()
     apt.notes = notes.strip()
-    save_appointments(appointments, filepath)
+    try:
+        save_appointments(appointments, filepath)
+    except OSError:
+        apt.doctor_name, apt.category, apt.date, apt.time, apt.notes = old
+        raise
     return apt
 
 
@@ -421,8 +440,13 @@ def cancel_appointment(appointments, apt_id, filepath=APPOINTMENTS_FILE):
     apt = find_appointment(appointments, apt_id)
     if apt.status != "Scheduled":
         raise HospitalError("Only a Scheduled appointment can be cancelled.")
+    old_status = apt.status
     apt.status = "Cancelled"
-    save_appointments(appointments, filepath)
+    try:
+        save_appointments(appointments, filepath)
+    except OSError:
+        apt.status = old_status
+        raise
     return apt
 
 
@@ -433,12 +457,27 @@ def complete_appointment(appointments, bills, apt_id, notes=None,
         raise HospitalError("Only a Scheduled appointment can be completed.")
     bill = Bill(generate_id(bills, "BIL"), apt.id, apt.patient_id,
                 CATEGORY_FEES[apt.category], apt.date)
+    old_status, old_notes = apt.status, apt.notes
     apt.status = "Completed"
     if notes is not None:
         apt.notes = notes.strip()
+    try:
+        save_appointments(appointments, appointments_path)
+    except OSError:
+        apt.status, apt.notes = old_status, old_notes
+        raise
+    try:
+        save_bills(bills + [bill], billing_path)
+    except OSError:
+        apt.status, apt.notes = old_status, old_notes
+        try:
+            save_appointments(appointments, appointments_path)
+        except OSError:
+            # the file may still say Completed, so tell the user to check it
+            raise HospitalError("Bill was not saved and appointments.json could not be reset. "
+                                "Check the file before continuing.")
+        raise
     bills.append(bill)
-    save_appointments(appointments, appointments_path)
-    save_bills(bills, billing_path)
     return apt, bill
 
 
@@ -451,9 +490,16 @@ def appointments_on_date(appointments, date_str):
 
 
 def get_doctor_counts(appointments):
+    """
+    >>> a = Appointment("APT001", "PAT001", "Mehta", "Cardiology", "20-12-2026", "10:00")
+    >>> b = Appointment("APT002", "PAT001", "Mehta", "Cardiology", "20-12-2026", "11:00", "Cancelled")
+    >>> get_doctor_counts([a, b])
+    [('Mehta', 1)]
+    """
+    active = [a for a in appointments if a.status != "Cancelled"]
     # doctor names are grouped without case, the first spelling is shown
-    shown = {a.doctor_name.lower(): a.doctor_name for a in reversed(appointments)}
-    counts = Counter(a.doctor_name.lower() for a in appointments)
+    shown = {a.doctor_name.lower(): a.doctor_name for a in reversed(active)}
+    counts = Counter(a.doctor_name.lower() for a in active)
     pairs = [(shown[key], n) for key, n in counts.items()]
     pairs.sort(key=lambda p: (-p[1], p[0].lower()))
     return pairs
@@ -468,7 +514,7 @@ def get_total_revenue(bills):
 
 
 def get_most_common_category(appointments):
-    counts = Counter(a.category for a in appointments)
+    counts = Counter(a.category for a in appointments if a.status != "Cancelled")
     if not counts:
         return None, 0
     return counts.most_common(1)[0]
@@ -484,8 +530,9 @@ def get_average_billing(bills):
 
 
 def get_daily_and_monthly_stats(appointments):
-    daily = Counter(a.date for a in appointments)
-    monthly = Counter(a.date[3:] for a in appointments)
+    active = [a for a in appointments if a.status != "Cancelled"]
+    daily = Counter(a.date for a in active)
+    monthly = Counter(a.date[3:] for a in active)
     daily_list = sorted(daily.items(), key=lambda p: datetime.strptime(p[0], "%d-%m-%Y"))
     monthly_list = sorted(monthly.items(), key=lambda p: datetime.strptime(p[0], "%m-%Y"))
     return daily_list, monthly_list
@@ -498,11 +545,12 @@ def get_doctor_performance(appointments, bills):
               for name in shown.values()}
     for a in appointments:
         row = result[shown[a.doctor_name.lower()]]
-        row["appointments"] += 1
-        if a.status == "Completed":
-            row["completed"] += 1
         if a.status == "Cancelled":
             row["cancelled"] += 1
+        else:
+            row["appointments"] += 1
+            if a.status == "Completed":
+                row["completed"] += 1
         row["revenue"] += bill_by_apt.get(a.id, 0.0)
     return result
 
