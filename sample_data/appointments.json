@@ -1,0 +1,82 @@
+[
+  {
+    "id": "APT001",
+    "patient_id": "PAT001",
+    "doctor_name": "Mehta",
+    "category": "Cardiology",
+    "date": "20-12-2026",
+    "time": "10:00",
+    "status": "Completed",
+    "notes": "Mild hypertension, review in a month"
+  },
+  {
+    "id": "APT002",
+    "patient_id": "PAT002",
+    "doctor_name": "Mehta",
+    "category": "Cardiology",
+    "date": "20-12-2026",
+    "time": "10:30",
+    "status": "Completed",
+    "notes": "ECG normal"
+  },
+  {
+    "id": "APT003",
+    "patient_id": "PAT003",
+    "doctor_name": "Rao",
+    "category": "Pediatrics",
+    "date": "20-12-2026",
+    "time": "09:00",
+    "status": "Completed",
+    "notes": "Seasonal flu"
+  },
+  {
+    "id": "APT004",
+    "patient_id": "PAT004",
+    "doctor_name": "Iyer",
+    "category": "Orthopedics",
+    "date": "21-12-2026",
+    "time": "11:00",
+    "status": "Completed",
+    "notes": "Knee strain, rest advised"
+  },
+  {
+    "id": "APT005",
+    "patient_id": "PAT001",
+    "doctor_name": "Rao",
+    "category": "General Medicine",
+    "date": "22-12-2026",
+    "time": "09:30",
+    "status": "Cancelled",
+    "notes": ""
+  },
+  {
+    "id": "APT006",
+    "patient_id": "PAT005",
+    "doctor_name": "Shah",
+    "category": "Dermatology",
+    "date": "22-12-2026",
+    "time": "14:00",
+    "status": "Completed",
+    "notes": "Skin allergy"
+  },
+  {
+    "id": "APT007",
+    "patient_id": "PAT002",
+    "doctor_name": "Mehta",
+    "category": "Cardiology",
+    "date": "05-01-2027",
+    "time": "10:00",
+    "status": "Scheduled",
+    "notes": ""
+  },
+  {
+    "id": "APT008",
+    "patient_id": "PAT004",
+    "doctor_name": "Iyer",
+    "category": "Orthopedics",
+    "date": "05-01-2027",
+    "time": "12:00",
+    "status": "Scheduled",
+    "notes": ""
+  }
+]
