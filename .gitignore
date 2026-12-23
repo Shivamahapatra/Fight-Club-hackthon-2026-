@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.bak
+patients.csv
+appointments.json
+billing.csv
+hospital_report.txt
