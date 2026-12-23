@@ -190,3 +190,150 @@ def load_all(patients_path=PATIENTS_FILE, appointments_path=APPOINTMENTS_FILE,
     bills, w3 = load_bills(billing_path)
     warnings = [w for w in (w1, w2, w3) if w]
     return patients, appointments, bills, warnings
+
+
+def validate_patient_id(pid):
+    return re.fullmatch(r"PAT\d{3}", pid.strip()) is not None
+
+
+def validate_appointment_id(aid):
+    return re.fullmatch(r"APT\d{3}", aid.strip()) is not None
+
+
+def validate_contact(contact):
+    return re.fullmatch(r"\d{10}", contact.strip()) is not None
+
+
+def validate_date(date_str):
+    """
+    >>> validate_date("22-12-2026")
+    True
+    >>> validate_date("31-02-2026")
+    False
+    >>> validate_date("2026-12-22")
+    False
+    """
+    date_str = date_str.strip()
+    if not re.fullmatch(r"\d{2}-\d{2}-\d{4}", date_str):
+        return False
+    try:
+        datetime.strptime(date_str, "%d-%m-%Y")
+    except ValueError:
+        return False
+    return True
+
+
+def validate_time(time_str):
+    """
+    >>> validate_time("09:30")
+    True
+    >>> validate_time("24:00")
+    False
+    >>> validate_time("9:30")
+    False
+    """
+    return re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", time_str.strip()) is not None
+
+
+def parse_age(age):
+    try:
+        value = int(str(age).strip())
+    except ValueError:
+        raise HospitalError("Age must be a whole number.")
+    if value < 0 or value > 120:
+        raise HospitalError("Age must be from 0 to 120.")
+    return value
+
+
+def get_words(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def generate_id(records, prefix):
+    nums = [int(r.id[len(prefix):]) for r in records
+            if r.id.startswith(prefix) and r.id[len(prefix):].isdigit()]
+    return prefix + format(max(nums) + 1 if nums else 1, "03d")
+
+
+def find_patient(patients, patient_id):
+    for p in patients:
+        if p.id == patient_id.strip():
+            return p
+    raise HospitalError("Unknown patient: " + patient_id.strip())
+
+
+def check_patient_fields(name, age, gender, contact, address):
+    if not name.strip():
+        raise HospitalError("Name is required.")
+    age = parse_age(age)
+    if gender not in GENDERS:
+        raise HospitalError("Choose a gender.")
+    if not validate_contact(contact):
+        raise HospitalError("Contact must be exactly 10 digits.")
+    if not address.strip():
+        raise HospitalError("Address is required.")
+    return age
+
+
+def register_patient(patients, name, age, gender, contact, address, patient_id=None,
+                     filepath=PATIENTS_FILE):
+    age = check_patient_fields(name, age, gender, contact, address)
+    if patient_id:
+        patient_id = patient_id.strip()
+        if not validate_patient_id(patient_id):
+            raise HospitalError("Patient ID must look like PAT001.")
+        if any(p.id == patient_id for p in patients):
+            raise HospitalError("Patient ID already exists.")
+    else:
+        patient_id = generate_id(patients, "PAT")
+    patient = Patient(patient_id, name.strip(), age, gender, contact.strip(), address.strip())
+    patients.append(patient)
+    save_patients(patients, filepath)
+    return patient
+
+
+def search_patients(patients, query):
+    words = get_words(query)
+    q = query.strip().lower()
+    match = lambda p: (q in p.id.lower() or q in p.name.lower()
+                       or (words and words <= get_words(p.name)))
+    return list(filter(match, patients))
+
+
+def update_patient(patients, patient_id, name, age, gender, contact, address,
+                   filepath=PATIENTS_FILE):
+    patient = find_patient(patients, patient_id)
+    age = check_patient_fields(name, age, gender, contact, address)
+    patient.name = name.strip()
+    patient.age = age
+    patient.gender = gender
+    patient.contact = contact.strip()
+    patient.address = address.strip()
+    save_patients(patients, filepath)
+    return patient
+
+
+def delete_patient(patients, appointments, patient_id, filepath=PATIENTS_FILE):
+    patient = find_patient(patients, patient_id)
+    count = len([a for a in appointments if a.patient_id == patient.id])
+    if count:
+        raise HospitalError("Cannot delete " + patient.id + ": the patient has "
+                            + str(count) + " appointment(s) on record.")
+    patients.remove(patient)
+    save_patients(patients, filepath)
+
+
+def history_key(record):
+    # appointments sort by time, a bill goes after the appointments of its day
+    day = datetime.strptime(record.date, "%d-%m-%Y")
+    if isinstance(record, Appointment):
+        return (day, 0, record.time)
+    return (day, 1, "")
+
+
+def get_patient_history(patients, appointments, bills, patient_id):
+    patient = find_patient(patients, patient_id)
+    records = [a for a in appointments if a.patient_id == patient.id]
+    records += [b for b in bills if b.patient_id == patient.id]
+    records.sort(key=history_key)
+    return patient, records
