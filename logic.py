@@ -337,3 +337,87 @@ def get_patient_history(patients, appointments, bills, patient_id):
     records += [b for b in bills if b.patient_id == patient.id]
     records.sort(key=history_key)
     return patient, records
+
+
+def is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=None):
+    """
+    >>> a = Appointment("APT001", "PAT001", "Mehta", "Cardiology", "20-12-2026", "10:30")
+    >>> is_duplicate_slot([a], "MEHTA", "20-12-2026", "10:30")
+    True
+    >>> is_duplicate_slot([a], "Mehta", "20-12-2026", "11:00")
+    False
+    >>> is_duplicate_slot([a], "Mehta", "20-12-2026", "10:30", exclude_id="APT001")
+    False
+    """
+    doctor = doctor_name.strip().lower()
+    for a in appointments:
+        if a.status == "Cancelled" or a.id == exclude_id:
+            continue
+        if a.doctor_name.lower() == doctor and a.date == date_str.strip() and a.time == time_str.strip():
+            return True
+    return False
+
+
+def find_appointment(appointments, apt_id):
+    for a in appointments:
+        if a.id == apt_id.strip():
+            return a
+    raise HospitalError("Unknown appointment: " + apt_id.strip())
+
+
+def check_appointment_fields(doctor_name, category, date_str, time_str):
+    if not doctor_name.strip():
+        raise HospitalError("Doctor name is required.")
+    if category not in CATEGORIES:
+        raise HospitalError("Choose a category.")
+    if not validate_date(date_str):
+        raise HospitalError("Date must be a real date in DD-MM-YYYY format.")
+    if not validate_time(time_str):
+        raise HospitalError("Time must be 24-hour HH:MM.")
+
+
+def book_appointment(patients, appointments, patient_id, doctor_name, category, date_str,
+                     time_str, notes="", apt_id=None, filepath=APPOINTMENTS_FILE):
+    patient = find_patient(patients, patient_id)
+    check_appointment_fields(doctor_name, category, date_str, time_str)
+    if apt_id:
+        apt_id = apt_id.strip()
+        if not validate_appointment_id(apt_id):
+            raise HospitalError("Appointment ID must look like APT001.")
+        if any(a.id == apt_id for a in appointments):
+            raise HospitalError("Appointment ID already exists.")
+    else:
+        apt_id = generate_id(appointments, "APT")
+    if is_duplicate_slot(appointments, doctor_name, date_str, time_str):
+        raise HospitalError("This doctor already has an appointment on that date and time.")
+    apt = Appointment(apt_id, patient.id, doctor_name.strip(), category, date_str.strip(),
+                      time_str.strip(), "Scheduled", notes.strip())
+    appointments.append(apt)
+    save_appointments(appointments, filepath)
+    return apt
+
+
+def update_appointment(appointments, apt_id, doctor_name, category, date_str, time_str,
+                       notes="", filepath=APPOINTMENTS_FILE):
+    apt = find_appointment(appointments, apt_id)
+    if apt.status != "Scheduled":
+        raise HospitalError("Only a Scheduled appointment can be updated.")
+    check_appointment_fields(doctor_name, category, date_str, time_str)
+    if is_duplicate_slot(appointments, doctor_name, date_str, time_str, exclude_id=apt.id):
+        raise HospitalError("This doctor already has an appointment on that date and time.")
+    apt.doctor_name = doctor_name.strip()
+    apt.category = category
+    apt.date = date_str.strip()
+    apt.time = time_str.strip()
+    apt.notes = notes.strip()
+    save_appointments(appointments, filepath)
+    return apt
+
+
+def cancel_appointment(appointments, apt_id, filepath=APPOINTMENTS_FILE):
+    apt = find_appointment(appointments, apt_id)
+    if apt.status != "Scheduled":
+        raise HospitalError("Only a Scheduled appointment can be cancelled.")
+    apt.status = "Cancelled"
+    save_appointments(appointments, filepath)
+    return apt
