@@ -1,0 +1,156 @@
+import sys
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+import logic
+
+BG = "#f4f6f8"
+ACCENT = "#1f6f78"
+TITLE_FONT = ("Segoe UI", 13, "bold") if sys.platform == "win32" else ("Helvetica", 13, "bold")
+
+root = tk.Tk()
+root.title("MediCare+ Hospital")
+root.geometry("1080x620")
+root.configure(bg=BG)
+
+style = ttk.Style()
+style.configure("TFrame", background=BG)
+style.configure("TLabel", background=BG)
+
+patients, appointments, bills, warnings = logic.load_all()
+for w in warnings:
+    messagebox.showwarning("Warning", w)
+
+current_view = None
+content = ttk.Frame(root)
+
+
+def clear_content():
+    for w in content.winfo_children():
+        w.destroy()
+
+
+def make_table(columns, widths):
+    frame = ttk.Frame(content)
+    frame.pack(fill="both", expand=True, padx=10, pady=10)
+    table = ttk.Treeview(frame, columns=columns, show="headings")
+    scroll = ttk.Scrollbar(frame, orient="vertical", command=table.yview)
+    table.configure(yscrollcommand=scroll.set)
+    for col, width in zip(columns, widths):
+        table.heading(col, text=col)
+        table.column(col, width=width, anchor="w")
+    table.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    return table
+
+
+def fill_table(table, rows):
+    for row in table.get_children():
+        table.delete(row)
+    for r in rows:
+        table.insert("", "end", values=r)
+
+
+def start_view(view, title):
+    global current_view
+    current_view = view
+    clear_content()
+    ttk.Label(content, text=title, font=TITLE_FONT, foreground=ACCENT).pack(
+        anchor="w", padx=10, pady=(10, 0))
+
+
+def refresh_view():
+    if current_view:
+        current_view()
+
+
+def make_form(title, fields):
+    # fields: (key, label, values, hint). values is a list for a dropdown
+    win = tk.Toplevel(root)
+    win.title(title)
+    win.configure(bg=BG)
+    win.resizable(False, False)
+    widgets = {}
+    for row, (key, label, values, hint) in enumerate(fields):
+        ttk.Label(win, text=label).grid(row=row, column=0, sticky="w", padx=10, pady=5)
+        if values:
+            widget = ttk.Combobox(win, values=values, state="readonly", width=27)
+            widget.current(0)
+        else:
+            widget = ttk.Entry(win, width=30)
+        widget.grid(row=row, column=1, padx=10, pady=5)
+        if hint:
+            ttk.Label(win, text=hint, foreground="#666666").grid(row=row, column=2, padx=(0, 10))
+        widgets[key] = widget
+    return win, widgets
+
+
+def add_button(win, text, command, row):
+    ttk.Button(win, text=text, command=command).grid(row=row, column=1, pady=10, sticky="e")
+
+
+def patient_row(p):
+    return (p.id, p.name, p.age, p.gender, p.contact, p.address)
+
+
+PATIENT_COLS = ("ID", "Name", "Age", "Gender", "Contact", "Address")
+PATIENT_WIDTHS = (70, 160, 50, 70, 110, 250)
+
+
+def open_register_patient():
+    fields = [
+        ("name", "Name", None, ""),
+        ("age", "Age", None, "0 to 120"),
+        ("gender", "Gender", logic.GENDERS, ""),
+        ("contact", "Contact", None, "10 digits"),
+        ("address", "Address", None, ""),
+    ]
+    win, f = make_form("Register Patient", fields)
+
+    def submit():
+        try:
+            p = logic.register_patient(patients, f["name"].get(), f["age"].get(), f["gender"].get(),
+                                       f["contact"].get(), f["address"].get())
+        except (logic.HospitalError, OSError) as e:
+            messagebox.showerror("Error", str(e), parent=win)
+            return
+        messagebox.showinfo("Done", "Patient registered. ID: " + p.id, parent=win)
+        win.destroy()
+        refresh_view()
+
+    add_button(win, "Register", submit, len(fields))
+
+
+def show_patients():
+    start_view(show_patients, "Registered Patients")
+    table = make_table(PATIENT_COLS, PATIENT_WIDTHS)
+    fill_table(table, [patient_row(p) for p in patients])
+
+
+menu = ttk.Frame(root, padding=10)
+menu.pack(side="left", fill="y")
+content.pack(side="right", fill="both", expand=True)
+
+handlers = {
+    "Register Patient": open_register_patient,
+    "View Patients": show_patients,
+    "Search Patients": lambda: None,
+    "Update Patient": lambda: None,
+    "Delete Patient": lambda: None,
+    "Book Appointment": lambda: None,
+    "Daily Appointments": lambda: None,
+    "Update or Cancel Appointment": lambda: None,
+    "Complete Appointment": lambda: None,
+    "Patient History": lambda: None,
+    "Doctor Counts": lambda: None,
+    "Analytics": lambda: None,
+    "Report": lambda: None,
+    "Exit": root.destroy,
+}
+for text, command in handlers.items():
+    ttk.Button(menu, text=text, command=command, width=28).pack(pady=3)
+
+show_patients()
+
+if __name__ == "__main__":
+    root.mainloop()
