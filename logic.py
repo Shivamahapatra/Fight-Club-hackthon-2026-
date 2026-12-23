@@ -47,15 +47,18 @@ def clean_doctor_name(name):
 class Record:
     """Represents a hospital record with an ID and a short description."""
     def __init__(self, record_id):
+        """Initializes the record with its unique ID."""
         self.id = record_id
 
     def describe(self):
+        """Returns a short text label for the record."""
         return "Record " + self.id
 
 
 class Patient(Record):
     """Stores a registered patient's personal details."""
     def __init__(self, patient_id, name, age, gender, contact, address):
+        """Initializes a patient with ID, name, age, gender, contact, and address."""
         super().__init__(patient_id)
         self.name = name
         self.age = int(age)
@@ -64,14 +67,17 @@ class Patient(Record):
         self.address = address
 
     def describe(self):
+        """Returns a one-line summary of the patient."""
         return "Patient " + self.id + ": " + self.name + " (" + str(self.age) + ", " + self.gender + ")"
 
     def to_dict(self):
+        """Converts the patient record to a dictionary for CSV storage."""
         return {"id": self.id, "name": self.name, "age": self.age, "gender": self.gender,
                 "contact": self.contact, "address": self.address}
 
     @classmethod
     def from_dict(cls, d):
+        """Creates a Patient object from a dictionary row."""
         return cls(d["id"], d["name"], d["age"], d["gender"], d["contact"], d["address"])
 
 
@@ -79,6 +85,7 @@ class Appointment(Record):
     """Stores a scheduled, completed, or cancelled appointment."""
     def __init__(self, apt_id, patient_id, doctor_name, category, date, time,
                  status="Scheduled", notes="", doctor_id=""):
+        """Initializes an appointment with patient, doctor, schedule, status, and notes."""
         super().__init__(apt_id)
         self.patient_id = patient_id
         self.doctor_id = doctor_id
@@ -90,6 +97,7 @@ class Appointment(Record):
         self.notes = notes
 
     def describe(self):
+        """Returns a one-line summary of the appointment and any notes."""
         text = ("Appointment " + self.id + ": Dr. " + clean_doctor_name(self.doctor_name)
                 + " (" + self.category + ") on " + self.date + " " + self.time
                 + " [" + self.status + "]")
@@ -98,12 +106,14 @@ class Appointment(Record):
         return text
 
     def to_dict(self):
+        """Converts the appointment record to a dictionary for JSON storage."""
         return {"id": self.id, "patient_id": self.patient_id, "doctor_id": self.doctor_id,
                 "doctor_name": self.doctor_name, "category": self.category, "date": self.date,
                 "time": self.time, "status": self.status, "notes": self.notes}
 
     @classmethod
     def from_dict(cls, d):
+        """Creates an Appointment object from a JSON dictionary."""
         return cls(d["id"], d["patient_id"], d["doctor_name"], d["category"], d["date"],
                    d["time"], d.get("status", "Scheduled"), d.get("notes", ""),
                    d.get("doctor_id", ""))
@@ -112,6 +122,7 @@ class Appointment(Record):
 class Bill(Record):
     """Stores a billing record generated when an appointment is completed."""
     def __init__(self, bill_id, appointment_id, patient_id, amount, date):
+        """Initializes a bill with ID, appointment, patient, amount, and date."""
         super().__init__(bill_id)
         self.appointment_id = appointment_id
         self.patient_id = patient_id
@@ -119,21 +130,25 @@ class Bill(Record):
         self.date = date
 
     def describe(self):
+        """Returns a one-line summary of the bill amount and date."""
         return ("Bill " + self.id + ": Rs." + format(self.amount, ".0f") + " for "
                 + self.appointment_id + " on " + self.date)
 
     def to_dict(self):
+        """Converts the bill record to a dictionary for CSV storage."""
         return {"id": self.id, "appointment_id": self.appointment_id,
                 "patient_id": self.patient_id, "amount": self.amount, "date": self.date}
 
     @classmethod
     def from_dict(cls, d):
+        """Creates a Bill object from a dictionary row."""
         return cls(d["id"], d["appointment_id"], d["patient_id"], d["amount"], d["date"])
 
 
 class Doctor(Record):
     """Stores a registered doctor's specialty, contact, and schedule."""
     def __init__(self, doctor_id, name, specialty, contact, room, days, hours):
+        """Initializes a doctor with ID, cleaned name, specialty, contact, and schedule."""
         super().__init__(doctor_id)
         self.name = clean_doctor_name(name)
         self.specialty = specialty
@@ -143,16 +158,19 @@ class Doctor(Record):
         self.hours = hours
 
     def describe(self):
+        """Returns a one-line summary of the doctor for display and dropdowns."""
         return (self.id + " Dr. " + clean_doctor_name(self.name) + ", " + self.specialty
                 + ", " + self.room + ", " + self.days + " " + self.hours)
 
     def to_dict(self):
+        """Converts the doctor record to a dictionary for CSV storage."""
         return {"id": self.id, "name": self.name, "specialty": self.specialty,
                 "contact": self.contact, "room": self.room,
                 "days": self.days, "hours": self.hours}
 
     @classmethod
     def from_dict(cls, d):
+        """Creates a Doctor object from a dictionary row."""
         return cls(d["id"], d["name"], d["specialty"], d["contact"],
                    d["room"], d["days"], d["hours"])
 

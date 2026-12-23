@@ -123,6 +123,7 @@ def open_register_patient():
     win, f = make_form("Register Patient", fields)
 
     def submit():
+        """Validates the form and registers the new patient."""
         try:
             p = logic.register_patient(patients, f["name"].get(), f["age"].get(), f["gender"].get(),
                                        f["contact"].get(), f["address"].get())
@@ -160,6 +161,7 @@ def open_register_doctor():
     win, f = make_form("Register Doctor", fields)
 
     def submit():
+        """Validates the form and registers the new doctor."""
         try:
             d = logic.register_doctor(doctors, f["name"].get(), f["specialty"].get(),
                                       f["contact"].get(), f["room"].get(),
@@ -193,6 +195,7 @@ def show_search_patients():
     fill_table(table, [patient_row(p) for p in patients])
 
     def run_search(event=None):
+        """Searches patients by the entered query and updates the table."""
         results = logic.search_patients(patients, query.get())
         fill_table(table, [patient_row(p) for p in results])
         if not results:
@@ -215,6 +218,7 @@ def open_update_patient():
     win, f = make_form("Update Patient", fields)
 
     def load():
+        """Loads an existing patient's details into the update form."""
         try:
             p = logic.find_patient(patients, f["id"].get())
         except logic.HospitalError as e:
@@ -226,6 +230,7 @@ def open_update_patient():
         f["gender"].set(p.gender)
 
     def submit():
+        """Saves the updated patient details from the form."""
         try:
             p = logic.update_patient(patients, f["id"].get(), f["name"].get(), f["age"].get(),
                                      f["gender"].get(), f["contact"].get(), f["address"].get())
@@ -245,6 +250,7 @@ def open_delete_patient():
     win, f = make_form("Delete Patient", [("id", "Patient ID", None, "")])
 
     def submit():
+        """Confirms and deletes the entered patient ID."""
         pid = f["id"].get().strip()
         if not messagebox.askyesno("Delete", "Delete patient " + pid + "?", parent=win):
             return
@@ -296,6 +302,7 @@ def open_book_appointment():
     add_doctor_picker(win, f, len(fields), choices)
 
     def submit():
+        """Validates the form and books the new appointment."""
         doc_code = f["doctor"].get().split()[0]
         try:
             a = logic.book_appointment(patients, appointments, doctors, f["patient"].get(),
@@ -332,6 +339,7 @@ def show_daily():
     table = make_table(APT_COLS, APT_WIDTHS)
 
     def run_show(event=None):
+        """Fetches and displays appointments for the entered date."""
         try:
             rows = [apt_row(a) for a in logic.appointments_on_date(appointments, date.get())]
         except logic.HospitalError as e:
@@ -367,6 +375,7 @@ def open_edit_appointment(apt):
     f["notes"].insert(0, apt.notes)
 
     def submit():
+        """Saves the updated appointment details from the form."""
         doc_code = f["doctor"].get().split()[0]
         try:
             logic.update_appointment(appointments, doctors, apt.id, doc_code, f["category"].get(),
@@ -402,6 +411,7 @@ def show_edit_appointments():
     fill_table(table, [apt_row(a) for a in appointments])
 
     def update_selected():
+        """Opens the edit form for the selected scheduled appointment."""
         apt = selected_appointment(table)
         if apt is None:
             return
@@ -411,6 +421,7 @@ def show_edit_appointments():
         open_edit_appointment(apt)
 
     def cancel_selected():
+        """Confirms and cancels the selected scheduled appointment."""
         apt = selected_appointment(table)
         if apt is None:
             return
@@ -442,6 +453,7 @@ def show_complete():
     notes.pack(side="left", padx=5)
 
     def complete_selected():
+        """Marks the selected appointment completed and creates its bill."""
         apt = selected_appointment(table)
         if apt is None:
             return
@@ -468,6 +480,7 @@ def show_history():
     table = make_table(("ID", "Details"), (80, 800))
 
     def run_show(event=None):
+        """Finds the matching patient and displays their chronological history."""
         query = pid.get().strip()
         if not query:
             fill_table(table, [])
