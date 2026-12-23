@@ -437,3 +437,68 @@ def complete_appointment(appointments, bills, apt_id, notes=None,
     save_appointments(appointments, appointments_path)
     save_bills(bills, billing_path)
     return apt, bill
+
+
+def appointments_on_date(appointments, date_str):
+    if not validate_date(date_str):
+        raise HospitalError("Date must be a real date in DD-MM-YYYY format.")
+    for apt in appointments:
+        if apt.date == date_str.strip():
+            yield apt
+
+
+def get_doctor_counts(appointments):
+    # doctor names are grouped without case, the first spelling is shown
+    shown = {a.doctor_name.lower(): a.doctor_name for a in reversed(appointments)}
+    counts = Counter(a.doctor_name.lower() for a in appointments)
+    pairs = [(shown[key], n) for key, n in counts.items()]
+    pairs.sort(key=lambda p: (-p[1], p[0].lower()))
+    return pairs
+
+
+def get_top_doctors(appointments, n=3):
+    return get_doctor_counts(appointments)[:n]
+
+
+def get_total_revenue(bills):
+    return sum(b.amount for b in bills)
+
+
+def get_most_common_category(appointments):
+    counts = Counter(a.category for a in appointments)
+    if not counts:
+        return None, 0
+    return counts.most_common(1)[0]
+
+
+def get_average_billing(bills):
+    # average of the total billed to each patient who has a bill
+    patient_ids = {b.patient_id for b in bills}
+    if not patient_ids:
+        return 0.0
+    totals = {pid: sum(b.amount for b in bills if b.patient_id == pid) for pid in patient_ids}
+    return sum(totals.values()) / len(totals)
+
+
+def get_daily_and_monthly_stats(appointments):
+    daily = Counter(a.date for a in appointments)
+    monthly = Counter(a.date[3:] for a in appointments)
+    daily_list = sorted(daily.items(), key=lambda p: datetime.strptime(p[0], "%d-%m-%Y"))
+    monthly_list = sorted(monthly.items(), key=lambda p: datetime.strptime(p[0], "%m-%Y"))
+    return daily_list, monthly_list
+
+
+def get_doctor_performance(appointments, bills):
+    bill_by_apt = {b.appointment_id: b.amount for b in bills}
+    shown = {a.doctor_name.lower(): a.doctor_name for a in reversed(appointments)}
+    result = {name: {"appointments": 0, "completed": 0, "cancelled": 0, "revenue": 0.0}
+              for name in shown.values()}
+    for a in appointments:
+        row = result[shown[a.doctor_name.lower()]]
+        row["appointments"] += 1
+        if a.status == "Completed":
+            row["completed"] += 1
+        if a.status == "Cancelled":
+            row["cancelled"] += 1
+        row["revenue"] += bill_by_apt.get(a.id, 0.0)
+    return result
